@@ -87,10 +87,14 @@ export default async (request) => {
       }
     );
 
-  } catch (error) {
-    return new Response(
-      JSON.stringify({ error: "Password reset failed" }),
-      { status: 500 }
-    );
-  }
-};
+catch (error) {
+  console.error("Admin password reset error:", error);
+
+  return new Response(
+    JSON.stringify({ error: "Password reset failed" }),
+    {
+      status: 500,
+      headers: { "Content-Type": "application/json" }
+    }
+  );
+}
