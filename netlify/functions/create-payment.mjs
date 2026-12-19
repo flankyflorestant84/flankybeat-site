@@ -2,12 +2,12 @@ import crypto from "node:crypto";
 
 const PRODUCTS = {
   "Afro Groove 01": {
-    amount: 100,
-    currency: "HTG"
+    amount: "100.00"
   }
 };
 
 export default async (request) => {
+
   if (request.method !== "POST") {
     return Response.json(
       { error: "Method not allowed" },
@@ -15,11 +15,11 @@ export default async (request) => {
     );
   }
 
-  const apiKey = process.env.TRANZAK_API_KEY;
+  const apiKey = process.env.ZAFEW_API_KEY;
 
   if (!apiKey) {
     return Response.json(
-      { error: "Payment service is not configured" },
+      { error: "ZAFEW API key is missing" },
       { status: 500 }
     );
   }
@@ -38,8 +38,7 @@ export default async (request) => {
   const {
     beat,
     payment_method,
-    customer_name,
-    customer_phone
+    customer_name
   } = body;
 
   const product = PRODUCTS[beat];
@@ -60,8 +59,7 @@ export default async (request) => {
 
   if (
     typeof customer_name !== "string" ||
-    !customer_name.trim() ||
-    customer_name.length > 100
+    !customer_name.trim()
   ) {
     return Response.json(
       { error: "Customer name is required" },
@@ -69,52 +67,73 @@ export default async (request) => {
     );
   }
 
-  const reference = "FB-" + crypto.randomUUID();
+  const referenceId = "FB-" + crypto.randomUUID();
 
   try {
+
     const response = await fetch(
-      "https://api.tranzak.co/api/gateway/v1/payments",
+      "https://zafew.com/v1/pay-create",
       {
         method: "POST",
+
         headers: {
-          "X-Api-Key": apiKey,
+          "Authorization": `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          "Accept": "application/json"
+          "Accept": "application/json",
+          "Idempotency-Key": referenceId
         },
+
         body: JSON.stringify({
           amount: product.amount,
-          currency: product.currency,
-          payment_method,
-          customer_name: customer_name.trim(),
-          customer_phone:
-            typeof customer_phone === "string"
-              ? customer_phone.trim()
-              : undefined,
-          reference,
-          description: "FLANKY BEAT - " + beat,
-          metadata: {
-            product: beat,
-            order_reference: reference
-          }
+          referenceId,
+          paymentMethod: payment_method,
+          returnUrl: "https://flankybeat.netlify.app/",
+          cancelUrl: "https://flankybeat.netlify.app/"
         })
       }
     );
 
-    const payment = await response.json();
+    const raw = await response.text();
 
-if (!response.ok || !payment.payment_url) {
-  return Response.json(
-    {
-      error: payment.message || payment.error || "Payment creation failed",
-      tranzak_status: response.status
-    },
-    { status: 502 }
-  );
-}
+    let payment;
 
-  } catch {
+    try {
+      payment = JSON.parse(raw);
+    } catch {
+      return Response.json(
+        { error: "Invalid response from ZAFEW" },
+        { status: 502 }
+      );
+    }
+
+    if (!response.ok || !payment.payment_url) {
+      console.error(
+        "ZAFEW error:",
+        response.status,
+        payment.error || "Payment creation failed"
+      );
+
+      return Response.json(
+        {
+          error: payment.error || "Payment creation failed"
+        },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({
+      success: true,
+      payment_url: payment.payment_url,
+      transaction_id: payment.transaction_id,
+      reference: referenceId
+    });
+
+  } catch (error) {
+
+    console.error("Payment error:", error.message);
+
     return Response.json(
-      { error: "Unable to contact Tranzak" },
+      { error: "Unable to contact ZAFEW" },
       { status: 502 }
     );
   }
