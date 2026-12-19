@@ -122,11 +122,14 @@ export default async (request) => {
     }
 
     return Response.json({
-      success: true,
-      payment_url: payment.payment_url,
-      transaction_id: payment.transaction_id,
-      reference: referenceId
-    });
+  success: true,
+  payment_url: new URL(
+    payment.payment_url,
+    "https://zafew.com"
+  ).href,
+  transaction_id: payment.transaction_id,
+  reference: referenceId
+});
 
   } catch (error) {
 
