@@ -117,7 +117,7 @@ async function buy(beat) {
 
     if (!response.ok || !data.payment_url) {
       throw new Error(data.error || 'Payment failed');
-    }
+    } 
 
     window.location.href = data.payment_url;
 
