@@ -73,7 +73,58 @@ let current='en';const btn=document.getElementById('langBtn');
 function language(l){current=l;document.documentElement.lang=l;document.querySelectorAll('[data-en]').forEach(e=>e.innerHTML=e.dataset[l]);btn.textContent=l==='en'?'FR':'EN'}
 btn.addEventListener('click',()=>language(current==='en'?'fr':'en'));
 function chat(beat){const msg=encodeURIComponent('Hello FLANKY BEAT! I am interested in: '+beat);window.open('https://wa.me/50940999707?text='+msg,'_blank')}
-function buy(beat){alert(current==='en'?'Guest checkout is planned. For now, contact FLANKY BEAT on WhatsApp to complete your purchase.':'Le paiement invité est prévu. Pour le moment, contacte FLANKY BEAT sur WhatsApp pour finaliser ton achat.');chat(beat)}
+async function buy(beat) {
+  const name = prompt(
+    current === 'en' ? 'Enter your full name:' : 'Antre non konplè ou:'
+  );
+
+  if (!name || !name.trim()) return;
+
+  const phone = prompt(
+    current === 'en' ? 'Enter your phone number:' : 'Antre nimewo telefòn ou:'
+  );
+
+  if (!phone || !phone.trim()) return;
+
+  const method = prompt(
+    'Chwazi metòd peman an:\n1 - MonCash\n2 - NatCash'
+  );
+
+  const payment_method =
+    method === '1' ? 'moncash' :
+    method === '2' ? 'natcash' : null;
+
+  if (!payment_method) {
+    alert('Metòd peman pa valab.');
+    return;
+  }
+
+  try {
+    const response = await fetch('/.netlify/functions/create-payment', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        beat,
+        payment_method,
+        customer_name: name.trim(),
+        customer_phone: phone.trim()
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.payment_url) {
+      throw new Error(data.error || 'Payment failed');
+    }
+
+    window.location.href = data.payment_url;
+
+  } catch (error) {
+    alert('Erè peman: ' + error.message);
+  }
+  }
 document.getElementById('year').textContent=new Date().getFullYear();
 </script>
 </body></html>
