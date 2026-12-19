@@ -102,21 +102,15 @@ export default async (request) => {
 
     const payment = await response.json();
 
-    if (!response.ok || !payment.payment_url) {
-      return Response.json(
-        {
-          error: payment.message || "Payment creation failed"
-        },
-        { status: response.status || 502 }
-      );
-    }
-
-    return Response.json({
-      success: true,
-      payment_url: payment.payment_url,
-      transaction_id: payment.transaction_id,
-      reference
-    });
+if (!response.ok || !payment.payment_url) {
+  return Response.json(
+    {
+      error: payment.message || payment.error || "Payment creation failed",
+      tranzak_status: response.status
+    },
+    { status: 502 }
+  );
+}
 
   } catch {
     return Response.json(
