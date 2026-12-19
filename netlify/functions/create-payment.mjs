@@ -86,7 +86,7 @@ export default async (request) => {
         body: JSON.stringify({
           amount: product.amount,
           referenceId,
-          paymentMethod: payment_method,
+          
           returnUrl: "https://flankybeat.netlify.app/",
           cancelUrl: "https://flankybeat.netlify.app/"
         })
