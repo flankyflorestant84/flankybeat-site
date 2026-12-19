@@ -78,11 +78,10 @@ const {data:profile,error:profileError}=await client
 .eq("id",data.user.id)
 .single();
 
-if(profileError || profile.role!=="admin"){
-await client.auth.signOut();
-message.textContent="Accès refusé : compte non administrateur.";
+if(profileError || !profile || profile.role!=="admin"){
+message.textContent="DIAG: "+(profileError ? profileError.message : "role="+(profile && profile.role))+" | uid="+data.user.id;
 return;
-}
+  }
 
 window.location.href="admin-dashboard.html";
 });
