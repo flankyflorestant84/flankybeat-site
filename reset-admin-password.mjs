@@ -6,48 +6,59 @@ export default async (request) => {
     );
   }
 
+  const token = request.headers.get("authorization");
+  const secretToken = process.env.ADMIN_RESET_TOKEN;
+
+  if (!secretToken || token !== `Bearer ${secretToken}`) {
+    return new Response(
+      JSON.stringify({ error: "Unauthorized" }),
+      { status: 401 }
+    );
+  }
+
   try {
-    const { email, newPassword } = await request.json();
+    const { newPassword } = await request.json();
 
     if (
-      email !== "flankyflorestant84@gmail.com" ||
       typeof newPassword !== "string" ||
       newPassword.length < 12
     ) {
       return new Response(
-        JSON.stringify({ error: "Invalid request" }),
+        JSON.stringify({ error: "Password must contain at least 12 characters" }),
         { status: 400 }
       );
     }
 
     const url = process.env.SUPABASE_URL;
-    const secret = process.env.SUPABASE_SECRET_KEY;
+    const key = process.env.SUPABASE_SECRET_KEY;
 
-    if (!url || !secret) {
+    if (!url || !key) {
       throw new Error("Server configuration missing");
     }
 
-    const lookup = await fetch(
+    const headers = {
+      apikey: key,
+      Authorization: `Bearer ${key}`
+    };
+
+    const response = await fetch(
       `${url}/auth/v1/admin/users?per_page=100`,
-      {
-        headers: {
-          apikey: secret,
-          Authorization: `Bearer ${secret}`
-        }
-      }
+      { headers }
     );
 
-    if (!lookup.ok) {
-      throw new Error("Could not find admin account");
+    if (!response.ok) {
+      throw new Error("User lookup failed");
     }
 
-    const data = await lookup.json();
+    const data = await response.json();
+
     const user = data.users?.find(
-      (u) => u.email?.toLowerCase() === email.toLowerCase()
+      u => u.email?.toLowerCase() ===
+      "flankyflorestant84@gmail.com"
     );
 
     if (!user) {
-      throw new Error("Admin account not found");
+      throw new Error("User not found");
     }
 
     const update = await fetch(
@@ -55,13 +66,11 @@ export default async (request) => {
       {
         method: "PUT",
         headers: {
-          "Content-Type": "application/json",
-          apikey: secret,
-          Authorization: `Bearer ${secret}`
+          ...headers,
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          password: newPassword,
-          email_confirm: true
+          password: newPassword
         })
       }
     );
