@@ -77,93 +77,77 @@ th{color:#d6ad55}
 </main>
 
 <script>
-const SUPABASE_URL = "YOUR_SUPABASE_URL";
-const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
 
-const db = window.supabase.createClient(
-https://dtnqpcyjhpruizcgplqt.supabase.co/rest/v1/
-sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y
-);
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 async function loadDashboard(){
+  const msg = document.getElementById("message");
 
-const {data:{user},error:authError} =
-await db.auth.getUser();
+  const {data:{user}, error:authError} = await db.auth.getUser();
+  if(authError || !user){
+    window.location.href = "admin.html";
+    return;
+  }
 
-if(authError || !user){
-window.location.href="admin.html";
-return;
-}
+  const {data:profile, error:profileError} = await db
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
 
-const {data:profile,error:profileError} = await db
-.from("profiles")
-.select("role")
-.eq("id",user.id)
-.single();
+  if(profileError || !profile || profile.role !== "admin"){
+    await db.auth.signOut();
+    window.location.href = "admin.html";
+    return;
+  }
 
-if(profileError || profile.role !== "admin"){
-await db.auth.signOut();
-window.location.href="admin.html";
-return;
-}
+  const {count:beatCount, error:beatError} = await db
+    .from("beats")
+    .select("*", {count:"exact", head:true})
+    .eq("is_active", true);
 
-const {count:beatCount,error:beatError} = await db
-.from("beats")
-.select("*",{count:"exact",head:true})
-.eq("is_active",true);
+  const {data:orders, error:orderError} = await db
+    .from("orders")
+    .select("*")
+    .order("created_at", {ascending:false});
 
-const {data:orders,error:orderError} = await db
-.from("orders")
-.select("*")
-.order("created_at",{ascending:false})
-.limit(10);
+  if(beatError || orderError){
+    msg.textContent = "Erreur : " + ((beatError || orderError).message);
+    return;
+  }
 
-if(beatError || orderError){
-document.getElementById("message").textContent =
-"Erreur de chargement des données.";
-return;
-}
+  const paid = orders.filter(o => o.status === "paid");
+  const revenue = paid.reduce((sum,o) => sum + Number(o.amount || 0), 0);
 
-const paid = orders.filter(o=>o.status==="paid");
+  document.getElementById("beats").textContent = beatCount ?? 0;
+  document.getElementById("orders").textContent = orders.length;
+  document.getElementById("sales").textContent = paid.length;
+  document.getElementById("revenue").textContent = "$" + revenue.toFixed(2);
 
-document.getElementById("beats").textContent =
-beatCount ?? 0;
-
-document.getElementById("orders").textContent =
-orders.length;
-
-document.getElementById("sales").textContent =
-paid.length;
-
-const revenue = paid.reduce((sum,o)=>sum+Number(o.amount),0);
-
-document.getElementById("revenue").textContent =
-"$"+revenue.toFixed(2);
-
-document.getElementById("orderList").innerHTML =
-orders.map(o=>`
+  document.getElementById("orderList").innerHTML =
+    orders.slice(0,10).map(o => `
 <tr>
 <td>${escapeHTML(o.customer_name || "Client")}</td>
-<td>${Number(o.amount).toFixed(2)} ${escapeHTML(o.currency || "USD")}</td>
+<td>${Number(o.amount || 0).toFixed(2)} ${escapeHTML(o.currency || "USD")}</td>
 <td>${escapeHTML(o.status || "pending")}</td>
 <td>${new Date(o.created_at).toLocaleDateString()}</td>
-</tr>
-`).join("") || "<tr><td colspan='4'>Aucune commande</td></tr>";
+</tr>`).join("") || "<tr><td colspan='4'>Aucune commande</td></tr>";
 
-document.getElementById("message").textContent =
-"Dashboard connecté avec succès.";
+  msg.textContent = "Dashboard connecté avec succès.";
 }
 
 function escapeHTML(value){
-return String(value).replace(/[&<>"']/g,c=>({
-"&":"&amp;","<":"&lt;",">":"&gt;",
-'"':"&quot;","'":"&#39;"
-}[c]));
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
 }
 
 async function logout(){
-await db.auth.signOut();
-window.location.href="admin.html";
+  await db.auth.signOut();
+  window.location.href = "admin.html";
 }
 
 loadDashboard();
