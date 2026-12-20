@@ -50,40 +50,37 @@ border-radius:8px;font-weight:bold;font-size:16px
 <script>
 const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
 const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
-const client = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
-document.getElementById("loginForm").addEventListener("submit",async(e)=>{
-e.preventDefault();
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const message=document.getElementById("message");
-message.textContent="Connexion en cours...";
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
 
-const email=document.getElementById("email").value;
-const password=document.getElementById("password").value;
+  const message = document.getElementById("message");
+  message.textContent = "Connexion en cours...";
 
-const {data,error}=await client.auth.signInWithPassword({
-email,password
-});
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
 
-if(error){
-message.textContent="Erreur : "+error.message;
-return;
-}
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
 
-const {data:profile,error:profileError}=await client
-.from("profiles")
-.select("role")
-.eq("id",data.user.id)
-.single();
-
-if(profileError || !profile || profile.role!=="admin"){
-message.textContent="DIAG: "+(profileError ? profileError.message : "role="+(profile && profile.role))+" | uid="+data.user.id;
-return;
+  if (error) {
+    message.textContent = "Erreur : " + error.message;
+    return;
   }
 
-window.location.href="admin-dashboard.html";
+  const { data: profile, error: profileError } = await client
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .single();
+
+  if (profileError || !profile || profile.role !== "admin") {
+    await client.auth.signOut();
+    message.textContent = "Accès refusé : compte non administrateur.";
+    return;
+  }
+
+  window.location.href = "admin-dashboard.html";
 });
 </script>
 </body>
