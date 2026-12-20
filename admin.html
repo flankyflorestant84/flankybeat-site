@@ -2,86 +2,156 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FLANKY BEAT | Admin Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLANKY BEAT | Admin Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 *{box-sizing:border-box}
-body{
-margin:0;min-height:100vh;display:flex;align-items:center;
-justify-content:center;background:#080808;color:white;
-font-family:Arial,sans-serif;padding:20px
-}
-.box{
-width:100%;max-width:400px;background:#151515;
-padding:35px;border:1px solid #b89136;border-radius:15px;
-text-align:center
-}
-.logo{font-size:28px;font-weight:bold;color:#d5ad55}
-h2{margin-top:30px}
-input{
-width:100%;padding:15px;margin:10px 0;
-background:#222;border:1px solid #444;border-radius:8px;
-color:white;font-size:15px
-}
-button{
-width:100%;padding:15px;margin-top:15px;
-background:#d5ad55;color:black;border:0;
-border-radius:8px;font-weight:bold;font-size:16px
-}
-#message{color:#e4bd69;font-size:14px;margin-top:15px}
+body{margin:0;background:#090909;color:white;font-family:Arial}
+header{padding:22px;background:#151515;border-bottom:1px solid #bd963e;display:flex;justify-content:space-between;align-items:center}
+.logo{color:#d6ad55;font-weight:bold;font-size:22px}
+button{background:#d6ad55;border:0;padding:11px 16px;border-radius:6px;font-weight:bold}
+main{padding:25px;max-width:1100px;margin:auto}
+h1{color:#d6ad55}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.card{background:#181818;padding:22px;border:1px solid #333;border-radius:12px}
+.card p{color:#aaa}
+.number{font-size:30px;color:#d6ad55;font-weight:bold}
+section{margin-top:30px;background:#181818;padding:20px;border-radius:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:500px}
+td,th{padding:13px;text-align:left;border-bottom:1px solid #333}
+th{color:#d6ad55}
+#message{color:#d6ad55}
+a{color:#d6ad55}
 </style>
 </head>
+
 <body>
-<div class="box">
-<div class="logo">FLANKY BEAT</div>
-<h2>ADMIN LOGIN</h2>
-<p>Private Administration Access</p>
 
-<form id="loginForm">
-<input type="email" id="email" placeholder="Email address" required>
-<input type="password" id="password" placeholder="Password" required>
-<button type="submit">LOGIN</button>
-</form>
+<header>
+<div class="logo">FLANKY BEAT ADMIN</div>
+<button onclick="logout()">LOGOUT</button>
+</header>
 
-<div id="message"></div>
+<main>
+<h1>Dashboard</h1>
+<p>Bienvenue dans votre espace d'administration.</p>
+<p id="message">Chargement des données...</p>
+
+<div class="cards">
+<div class="card"><p>BEATS DISPONIBLES</p><div class="number" id="beats">0</div></div>
+<div class="card"><p>TOTAL COMMANDES</p><div class="number" id="orders">0</div></div>
+<div class="card"><p>VENTES PAYÉES</p><div class="number" id="sales">0</div></div>
+<div class="card"><p>REVENUS TOTAUX</p><div class="number" id="revenue">$0</div></div>
 </div>
+
+<section>
+<h2>Dernières commandes</h2>
+<table>
+<thead>
+<tr><th>Client</th><th>Montant</th><th>Statut</th><th>Date</th></tr>
+</thead>
+<tbody id="orderList"></tbody>
+</table>
+</section>
+</main>
 
 <script>
 const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
 const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-document.getElementById("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  const message = document.getElementById("message");
-  message.textContent = "Connexion en cours...";
+function show(text){
+  document.getElementById("message").innerHTML = text;
+}
 
-  const email = document.getElementById("email").value;
-  const password = document.getElementById("password").value;
+async function loadDashboard(){
+  try{
+    const {data:sessionData, error:sessionError} = await db.auth.getSession();
+    if(sessionError){
+      show("Erreur session : " + sessionError.message);
+      return;
+    }
+    if(!sessionData.session){
+      show('Pas de session. <a href="admin.html">Retour au login</a>');
+      return;
+    }
 
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
+    const user = sessionData.session.user;
 
-  if (error) {
-    message.textContent = "Erreur : " + error.message;
-    return;
+    const {data:profile, error:profileError} = await db
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if(profileError){
+      show("Erreur profil : " + profileError.message);
+      return;
+    }
+    if(!profile || profile.role !== "admin"){
+      show('Role : ' + (profile && profile.role) + ' (non admin). <a href="admin.html">Retour au login</a>');
+      return;
+    }
+
+    const {count:beatCount, error:beatError} = await db
+      .from("beats")
+      .select("*", {count:"exact", head:true})
+      .eq("is_active", true);
+
+    if(beatError){
+      show("Erreur beats : " + beatError.message);
+      return;
+    }
+
+    const {data:orders, error:orderError} = await db
+      .from("orders")
+      .select("*")
+      .order("created_at", {ascending:false});
+
+    if(orderError){
+      show("Erreur commandes : " + orderError.message);
+      return;
+    }
+
+    const paid = orders.filter(o => o.status === "paid");
+    const revenue = paid.reduce((sum,o) => sum + Number(o.amount || 0), 0);
+
+    document.getElementById("beats").textContent = beatCount ?? 0;
+    document.getElementById("orders").textContent = orders.length;
+    document.getElementById("sales").textContent = paid.length;
+    document.getElementById("revenue").textContent = "$" + revenue.toFixed(2);
+
+    document.getElementById("orderList").innerHTML =
+      orders.slice(0,10).map(o => `
+<tr>
+<td>${escapeHTML(o.customer_name || "Client")}</td>
+<td>${Number(o.amount || 0).toFixed(2)} ${escapeHTML(o.currency || "USD")}</td>
+<td>${escapeHTML(o.status || "pending")}</td>
+<td>${new Date(o.created_at).toLocaleDateString()}</td>
+</tr>`).join("") || "<tr><td colspan='4'>Aucune commande</td></tr>";
+
+    show("Dashboard connecté avec succès.");
+  }catch(e){
+    show("Erreur inattendue : " + e.message);
   }
+}
 
-  const { data: profile, error: profileError } = await client
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .single();
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
+}
 
-  if (profileError || !profile || profile.role !== "admin") {
-    await client.auth.signOut();
-    message.textContent = "Accès refusé : compte non administrateur.";
-    return;
-  }
+async function logout(){
+  await db.auth.signOut();
+  window.location.href = "admin.html";
+}
 
-  window.location.href = "admin-dashboard.html";
-});
+loadDashboard();
 </script>
 </body>
 </html>
