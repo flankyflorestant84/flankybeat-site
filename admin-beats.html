@@ -66,7 +66,6 @@ label{font-size:13px;color:#aaa}
 </table>
 </section>
 </main>
-
 <script>
 const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
 const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
@@ -90,4 +89,132 @@ function escapeHTML(value){
 function makeSlug(title){
   const base = title.toLowerCase()
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replac
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return (base || "beat") + "-" + Math.random().toString(36).slice(2,6);
+}
+
+async function uploadFile(bucket, file, slug){
+  const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = slug + "-" + Date.now() + "." + ext;
+  const {error} = await db.storage.from(bucket).upload(path, file, {contentType: file.type});
+  if(error) throw new Error(error.message);
+  return db.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+}
+
+async function checkAdmin(){
+  const {data:sessionData, error:sessionError} = await db.auth.getSession();
+  if(sessionError){
+    show("Erreur session : " + sessionError.message);
+    return false;
+  }
+  if(!sessionData.session){
+    show('Pas de session. <a href="admin.html">Retour au login
+         async function loadBeats(){
+  const {data:beats, error} = await db
+    .from("beats").select("*").order("created_at", {ascending:false});
+  if(error){
+    show("Erreur beats : " + error.message);
+    return false;
+  }
+  document.getElementById("beatList").innerHTML = beats.map(b => `
+<tr>
+<td>${b.cover_url ? `<img src="${escapeHTML(b.cover_url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">` : "-"}</td>
+<td>${escapeHTML(b.title || "")}</td>
+<td>${escapeHTML(b.genre || "-")}</td>
+<td>${escapeHTML(b.bpm ?? "-")}</td>
+<td>$${Number(b.price || 0).toFixed(2)}</td>
+<td>${b.audio_url ? `<audio controls preload="none" src="${escapeHTML(b.audio_url)}" style="height:32px;max-width:200px"></audio>` : "-"}</td>
+<td>${b.is_active ? "Actif" : "Inactif"}</td>
+<td>
+<button class="small" data-act="toggle" data-id="${escapeHTML(b.id)}" data-active="${b.is_active}">${b.is_active ? "Désactiver" : "Activer"}</button>
+<button class="small danger" data-act="delete" data-id="${escapeHTML(b.id)}">Supprimer</button>
+</td>
+</tr>`).join("") || "<tr><td colspan='8'>Aucun beat</td></tr>";
+  return true;
+}
+
+async function loadPage(){
+  try{
+    if(!(await checkAdmin())) return;
+    if(!(await loadBeats())) return;
+    show("Connecté avec succès.");
+  }catch(e){
+    show("Erreur inattendue : " + e.message);
+  }
+}
+
+document.getElementById("beatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById("b_submit");
+  const coverFile = document.getElementById("b_cover").files[0];
+  const audioFile = document.getElementById("b_audio").files[0];
+
+  if(audioFile && audioFile.size > 20 * 1024 * 1024){
+    showBeat("L'audio est trop gros (max 20 Mo). Utilisez un extrait MP3 plus court.");
+    return;
+  }
+
+  submitBtn.disabled = true;
+  showBeat("Envoi en cours...");
+
+  try{
+    const title = document.getElementById("b_title").value.trim();
+    const bpmRaw = document.getElementById("b_bpm").value;
+    const slug = makeSlug(title);
+    const row = {
+      title,
+      slug,
+      genre: document.getElementById("b_genre").value.trim() || null,
+      bpm: bpmRaw ? Number(bpmRaw) : null,
+      musical_key: document.getElementById("b_key").value.trim() || null,
+      price: Number(document.getElementById("b_price").value),
+      is_active: true
+    };
+
+    if(coverFile){
+      showBeat("Envoi de la couverture...");
+      row.cover_url = await uploadFile("beat-covers", coverFile, slug);
+    }
+    if(audioFile){
+      showBeat("Envoi de l'audio...");
+      row.audio_url = await uploadFile("beat-previews", audioFile, slug);
+    }
+
+    const {error} = await db.from("beats").insert(row);
+    if(error) throw new Error(error.message);
+
+    document.getElementById("beatForm").reset();
+    showBeat("Beat ajouté.");
+    await loadBeats();
+  }catch(err){
+    showBeat("Erreur : " + err.message);
+  }
+  submitBtn.disabled = false;
+});
+    document.getElementById("beatList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const id = btn.dataset.id;
+  if(btn.dataset.act === "toggle"){
+    const active = btn.dataset.active === "true";
+    const {error} = await db.from("beats").update({is_active: !active}).eq("id", id);
+    if(error){ showBeat("Erreur : " + error.message); return; }
+  }
+  if(btn.dataset.act === "delete"){
+    if(!confirm("Supprimer ce beat définitivement ?")) return;
+    const {error} = await db.from("beats").delete().eq("id", id);
+    if(error){ showBeat("Erreur : " + error.message); return; }
+  }
+  showBeat("");
+  await loadBeats();
+});
+
+async function logout(){
+  await db.auth.signOut();
+  window.location.href = "admin.html";
+}
+
+loadPage();
+</script>
+</body>
+</html>
