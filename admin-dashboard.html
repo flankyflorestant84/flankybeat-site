@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLANKY BEAT | Admin Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090909;color:white;font-family:Arial}
+header{padding:22px;background:#151515;border-bottom:1px solid #bd963e;display:flex;justify-content:space-between;align-items:center}
+.logo{color:#d6ad55;font-weight:bold;font-size:22px}
+button{background:#d6ad55;border:0;padding:11px 16px;border-radius:6px;font-weight:bold;cursor:pointer}
+button.danger{background:#a33;color:white}
+button.small{padding:7px 10px;font-size:13px}
+main{padding:25px;max-width:1100px;margin:auto}
+h1,h2{color:#d6ad55}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.card{background:#181818;padding:22px;border:1px solid #333;border-radius:12px}
+.card p{color:#aaa}
+.number{font-size:30px;color:#d6ad55;font-weight:bold}
+section{margin-top:30px;background:#181818;padding:20px;border-radius:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:500px}
+td,th{padding:13px;text-align:left;border-bottom:1px solid #333}
+th{color:#d6ad55}
+#message,#beatMessage{color:#d6ad55}
+a{color:#d6ad55}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+input{width:100%;padding:12px;background:#222;border:1px solid #444;border-radius:8px;color:white;font-size:15px}
+label{font-size:13px;color:#aaa}
+audio{width:100%;max-width:220px;height:34px;display:block;margin-top:8px}
+img.thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px}
+</style>
+</head>
+
+<body>
+
+<header>
+<div class="logo">FLANKY BEAT ADMIN</div>
+<button onclick="logout()">LOGOUT</button>
+</header>
+
+<main>
+<h1>Dashboard</h1>
+<p>Bienvenue dans votre espace d'administration.</p>
+<p id="message">Chargement des données...</p>
+
+<div class="cards">
+<div class="card"><p>BEATS DISPONIBLES</p><div class="number" id="beats">0</div></div>
+<div class="card"><p>TOTAL COMMANDES</p><div class="number" id="orders">0</div></div>
+<div class="card"><p>VENTES PAYÉES</p><div class="number" id="sales">0</div></div>
+<div class="card"><p>REVENUS TOTAUX</p><div class="number" id="revenue">$0</div></div>
+</div>
+
+<section>
+<h2>Ajouter un beat</h2>
+<form id="beatForm" class="grid">
+<div><label>Titre *</label><input id="b_title" required></div>
+<div><label>Genre</label><input id="b_genre" placeholder="Afrobeat, Trap..."></div>
+<div><label>BPM</label><input id="b_bpm" type="number" min="40" max="300"></div>
+<div><label>Clé musicale</label><input id="b_key" placeholder="Am, C#m..."></div>
+<div><label>Prix (USD) *</label><input id="b_price" type="number" step="0.01" min="0" required></div>
+<div><label>Image de couverture (max 5 Mo)</label><input id="b_cover" type="file" accept="image/*"></div>
+<div><label>Audio preview (MP3 ou WAV, max 20 Mo)</label><input id="b_audio" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav"></div>
+<div style="display:flex;align-items:flex-end"><button id="addBtn" type="submit" style="width:100%">AJOUTER</button></div>
+</form>
+<p id="beatMessage"></p>
+</section>
+
+<section>
+<h2>Mes beats</h2>
+<table>
+<thead>
+<tr><th>Titre</th><th>Genre</th><th>BPM</th><th>Prix</th><th>Statut</th><th>Actions</th></tr>
+</thead>
+<tbody id="beatList"></tbody>
+</table>
+</section>
+
+<section>
+<h2>Dernières commandes</h2>
+<table>
+<thead>
+<tr><th>Client</th><th>Montant</th><th>Statut</th><th>Date</th></tr>
+</thead>
+<tbody id="orderList"></tbody>
+</table>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function show(text){
+  document.getElementById("message").innerHTML = text;
+}
+function showBeat(text){
+  document.getElementById("beatMessage").textContent = text;
+}
+
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function makeSlug(title){
+  const base = title.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return (base || "beat") + "-" + Math.random().toString(36).slice(2,6);
+}
+
+async function checkAdmin(){
+  const {data:sessionData, error:sessionError} = await db.auth.getSession();
+  if(sessionError){
+    show("Erreur session : " + sessionError.message);
+    return false;
+  }
+  if(!sessionData.session){
+    show('Pas de session. <a href="admin.html">Retour au login</a>');
+    return false;
+  }
+  const user = sessionData.session.user;
+  const {data:profile, error:profileError} = await db
+    .from("profiles").select("role").eq("id", user.id).single();
+  if(profileError){
+    show("Erreur profil : " + profileError.message);
+    return false;
+  }
+  if(!profile || profile.role !== "admin"){
+    show('Role : ' + (profile && profile.role) + ' (non admin). <a href="admin.html">Retour au login</a>');
+    return false;
+  }
+  return true;
+}
+
+async function loadBeats(){
+  const {data:beats, error} = await db
+    .from("beats").select("*").order("created_at", {ascending:false});
+  if(error){
+    show("Erreur beats : " + error.message);
+    return false;
+  }
+  document.getElementById("beats").textContent = beats.filter(b => b.is_active).length;
+  document.getElementById("beatList").innerHTML = beats.map(b => `
+<tr>
+<td>${b.cover_url ? '<img class="thumb" alt="" src="' + escapeHTML(b.cover_url) + '">' : ""}${escapeHTML(b.title || "")}${b.audio_url ? '<audio controls preload="none" src="' + escapeHTML(b.audio_url) + '"></audio>' : ""}</td>
+<td>${escapeHTML(b.genre || "-")}</td>
+<td>${escapeHTML(b.bpm ?? "-")}</td>
+<td>$${Number(b.price || 0).toFixed(2)}</td>
+<td>${b.is_active ? "Actif" : "Inactif"}</td>
+<td>
+<button class="small" data-act="toggle" data-id="${escapeHTML(b.id)}" data-active="${b.is_active}">${b.is_active ? "Désactiver" : "Activer"}</button>
+<button class="small danger" data-act="delete" data-id="${escapeHTML(b.id)}">Supprimer</button>
+</td>
+</tr>`).join("") || "<tr><td colspan='6'>Aucun beat</td></tr>";
+  return true;
+}
+
+async function loadOrders(){
+  const {data:orders, error} = await db
+    .from("orders").select("*").order("created_at", {ascending:false});
+  if(error){
+    show("Erreur commandes : " + error.message);
+    return false;
+  }
+  const paid = orders.filter(o => o.status === "paid");
+  const revenue = paid.reduce((sum,o) => sum + Number(o.amount || 0), 0);
+  document.getElementById("orders").textContent = orders.length;
+  document.getElementById("sales").textContent = paid.length;
+  document.getElementById("revenue").textContent = "$" + revenue.toFixed(2);
+  document.getElementById("orderList").innerHTML =
+    orders.slice(0,10).map(o => `
+<tr>
+<td>${escapeHTML(o.customer_name || "Client")}</td>
+<td>${Number(o.amount || 0).toFixed(2)} ${escapeHTML(o.currency || "USD")}</td>
+<td>${escapeHTML(o.status || "pending")}</td>
+<td>${new Date(o.created_at).toLocaleDateString()}</td>
+</tr>`).join("") || "<tr><td colspan='4'>Aucune commande</td></tr>";
+  return true;
+}
+
+async function loadDashboard(){
+  try{
+    if(!(await checkAdmin())) return;
+    if(!(await loadBeats())) return;
+    if(!(await loadOrders())) return;
+    show("Dashboard connecté avec succès.");
+  }catch(e){
+    show("Erreur inattendue : " + e.message);
+  }
+}
+
+document.getElementById("beatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showBeat("Ajout en cours...");
+  const title = document.getElementById("b_title").value.trim();
+  const bpmRaw = document.getElementById("b_bpm").value;
+  const slug = makeSlug(title);
+
+  // Image de couverture (facultative)
+  let coverUrl = null;
+  const file = document.getElementById("b_cover").files[0];
+  if(file){
+    if(file.size > 5 * 1024 * 1024){
+      showBeat("Image trop lourde (max 5 Mo).");
+      return;
+    }
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const path = slug + "." + ext;
+    showBeat("Envoi de l'image...");
+    const {error:upError} = await db.storage
+      .from("beat-covers").upload(path, file, {contentType: file.type});
+    if(upError){
+      showBeat("Erreur image : " + upError.message);
+      return;
+    }
+    coverUrl = db.storage.from("beat-covers").getPublicUrl(path).data.publicUrl;
+  }
+
+  // Audio preview (facultatif)
+  let audioUrl = null;
+  const audioFile = document.getElementById("b_audio").files[0];
+  if(audioFile){
+    if(audioFile.size > 20 * 1024 * 1024){
+      showBeat("Audio trop lourd (max 20 Mo).");
+      return;
+    }
+    const aext = (audioFile.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
+    const apath = slug + "." + aext;
+    showBeat("Envoi de l'audio...");
+    const {error:audioError} = await db.storage
+      .from("beat-previews").upload(apath, audioFile, {contentType: audioFile.type});
+    if(audioError){
+      showBeat("Erreur audio : " + audioError.message);
+      return;
+    }
+    audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
+  }
+
+  const row = {
+    title,
+    slug,
+    genre: document.getElementById("b_genre").value.trim() || null,
+    bpm: bpmRaw ? Number(bpmRaw) : null,
+    musical_key: document.getElementById("b_key").value.trim() || null,
+    price: Number(document.getElementById("b_price").value),
+    cover_url: coverUrl,
+    audio_url: audioUrl,
+    is_active: true
+  };
+  const {error} = await db.from("beats").insert(row);
+  if(error){
+    showBeat("Erreur : " + error.message);
+    return;
+  }
+  document.getElementById("beatForm").reset();
+  showBeat("Beat ajouté.");
+  await loadBeats();
+});
+
+document.getElementById("beatList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const id = btn.dataset.id;
+  if(btn.dataset.act === "toggle"){
+    const active = btn.dataset.active === "true";
+    const {error} = await db.from("beats").update({is_active: !active}).eq("id", id);
+    if(error){ showBeat("Erreur : " + error.message); return; }
+  }
+  if(btn.dataset.act === "delete"){
+    if(!confirm("Supprimer ce beat définitivement ?")) return;
+    const {error} = await db.from("beats").delete().eq("id", id);
+    if(error){ showBeat("Erreur : " + error.message); return; }
+  }
+  showBeat("");
+  await loadBeats();
+});
+
+async function logout(){
+  await db.auth.signOut();
+  window.location.href = "admin.html";
+}
+
+loadDashboard();
+</script>
+</body>
+</html>
