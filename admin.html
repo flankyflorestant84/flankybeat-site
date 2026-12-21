@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>FLANKY BEAT | Connexion admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#090909;color:white;font-family:Arial;display:flex;align-items:center;justify-content:center;padding:20px}
+.box{width:100%;max-width:400px;background:#181818;border:1px solid #bd963e;border-radius:12px;padding:28px}
+.logo{color:#d6ad55;font-weight:bold;font-size:22px;text-align:center;margin-bottom:6px}
+.sub{color:#aaa;text-align:center;font-size:14px;margin:0 0 22px}
+label{display:block;font-size:13px;color:#aaa;margin:14px 0 6px}
+input{width:100%;padding:13px;background:#222;border:1px solid #444;border-radius:8px;color:white;font-size:16px}
+button{width:100%;margin-top:22px;background:#d6ad55;border:0;padding:14px;border-radius:6px;font-weight:bold;font-size:15px;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+#message{color:#d6ad55;margin:16px 0 0;font-size:14px;text-align:center;min-height:20px}
+a{color:#d6ad55}
+</style>
+</head>
+
+<body>
+<div class="box">
+<div class="logo">FLANKY BEAT ADMIN</div>
+<p class="sub">Connexion réservée à l'administrateur</p>
+
+<form id="loginForm">
+<label for="email">Email</label>
+<input id="email" type="email" autocomplete="username" required>
+
+<label for="password">Mot de passe</label>
+<input id="password" type="password" autocomplete="current-password" required>
+
+<button id="loginBtn" type="submit">SE CONNECTER</button>
+</form>
+
+<p id="message"></p>
+</div>
+
+<script>
+const SUPABASE_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function show(text){
+  document.getElementById("message").innerHTML = text;
+}
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("loginBtn");
+  btn.disabled = true;
+  show("Connexion en cours...");
+  try{
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    const {data, error} = await db.auth.signInWithPassword({email, password});
+    if(error){
+      show("Erreur : " + error.message);
+      return;
+    }
+
+    const {data:profile, error:profileError} = await db
+      .from("profiles").select("role").eq("id", data.user.id).single();
+    if(profileError){
+      show("Erreur profil : " + profileError.message);
+      await db.auth.signOut();
+      return;
+    }
+    if(!profile || profile.role !== "admin"){
+      show("Ce compte n'est pas administrateur.");
+      await db.auth.signOut();
+      return;
+    }
+
+    show('Connexion réussie. <a href="admin-dashboard.html">Aller au dashboard</a>');
+  }catch(err){
+    show("Erreur inattendue : " + err.message);
+  }finally{
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
