@@ -34,6 +34,19 @@ section{padding:70px 0}.section-head{margin-bottom:26px}h2{font-size:34px;margin
 .wa-float{position:fixed;right:18px;bottom:18px;z-index:30;background:#159b52;color:white;padding:13px 17px;border-radius:40px;font-weight:bold;box-shadow:0 5px 25px #0009}
 footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .cover{width:100%;height:190px;object-fit:cover;display:block}.card audio{width:100%;height:38px;margin-top:6px}
+.modal{position:fixed;inset:0;background:#000000cc;z-index:60;display:flex;align-items:flex-end;justify-content:center}.modal[hidden]{display:none}
+.sheet{position:relative;background:#121212;border:1px solid var(--line);border-radius:12px 12px 0 0;width:min(560px,100%);max-height:92vh;overflow:auto;padding:26px 20px}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:12px}}
+.close{position:absolute;top:8px;right:12px;background:none;border:0;color:#fff;font-size:32px;cursor:pointer;line-height:1}
+.opt{border:1px solid var(--line);border-radius:8px;padding:16px;margin:14px 0;background:#0d0d0d}.opt.off{opacity:.55}
+.opttitle{font-weight:bold;color:var(--gold)}
+.pill{font-size:10px;border:1px solid var(--gold);border-radius:20px;padding:2px 8px;margin-left:6px;letter-spacing:1px;text-transform:uppercase;color:var(--gold)}
+.steps{padding-left:20px;line-height:1.8;color:#d8d2c7}
+.sheet label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.sheet input{width:100%;padding:12px;background:#1a1a1a;border:1px solid #444;border-radius:6px;color:#fff;font-size:16px}
+.sheet .btn{margin-top:14px;width:100%;text-align:center}.sheet .btn.copy{width:auto;margin:6px 0 0;padding:8px 12px}
+.back{background:none;border:0;color:var(--muted);cursor:pointer;padding:0;margin-bottom:12px;font-size:13px}
+.htg{font-size:12px;color:var(--muted);font-weight:normal}.mt{margin:0 0 6px;font-size:22px}
 @media(max-width:760px){.navlinks{display:none}.grid{grid-template-columns:1fr}.license-grid{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.hero{min-height:430px}.hero-content{padding:55px 0}}
 @media(max-width:430px){.license-grid{grid-template-columns:1fr}.brand{font-size:17px}.btn.outline{margin:10px 0 0}}
 </style></head>
@@ -73,6 +86,7 @@ function chat(beat){const msg=encodeURIComponent('Hello FLANKY BEAT! I am intere
 function buy(beat){alert(current==='en'?'Guest checkout is planned. For now, contact FLANKY BEAT on WhatsApp to complete your purchase.':'Le paiement invité est prévu. Pour le moment, contacte FLANKY BEAT sur WhatsApp pour finaliser ton achat.');chat(beat)}
 document.getElementById('year').textContent=new Date().getFullYear();
 </script>
+<div id="modal" class="modal" hidden><div class="sheet"><button class="close" id="mClose" aria-label="Close">×</button><div id="mBody"></div></div></div>
 <script>
 const SB_URL="https://dtnqpcyjhpruizcgplqt.supabase.co";
 const SB_KEY="sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
@@ -91,6 +105,7 @@ async function loadPublicBeats(){
       language(current);return;
     }
     status.textContent='';
+    data.forEach(b=>{beatMap[b.id]=b});
     grid.innerHTML=data.map(b=>{
       const media=b.cover_url
         ?'<img class="cover" alt="" loading="lazy" src="'+esc(b.cover_url)+'">'
@@ -102,8 +117,7 @@ async function loadPublicBeats(){
         +'<h3>'+esc(b.title)+'</h3>'
         +(meta?'<div class="meta">'+esc(meta)+'</div>':'')
         +audio
-        +'<div class="price">$'+Number(b.price||0).toFixed(2)+'</div>'
-        +'<div class="row"><button class="btn gold small" data-act="buy" data-title="'+esc(b.title)+'" data-en="Buy license" data-fr="Acheter">Buy license</button>'
+        +'<div class="row"><button class="btn gold small" data-act="buy" data-id="'+esc(b.id)+'" data-title="'+esc(b.title)+'" data-en="Buy license" data-fr="Acheter">Buy license</button>'
         +'<button class="btn small" data-act="chat" data-title="'+esc(b.title)+'">WhatsApp</button></div>'
         +'</div></article>';
     }).join('');
@@ -112,8 +126,106 @@ async function loadPublicBeats(){
 }
 document.getElementById('beatGrid').addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
-  if(b.dataset.act==='buy')buy(b.dataset.title);else chat(b.dataset.title);
+  if(b.dataset.act==='buy')openOrder(beatMap[b.dataset.id]);else chat(b.dataset.title);
 });
+/* ===== Commande manuelle (NatCash / MonCash) ===== */
+const RATE=135;
+const AUTO_FACTOR=1.16; /* prix automatique = prix manuel x 1.16 (frais Zafew inclus) */
+function autoUsd(usd){return Number(usd||0)*AUTO_FACTOR}
+function priceLine(usd){return '<div class="price">$'+Number(usd).toFixed(2)+' <span class="htg">≈ '+htg(usd)+' HTG</span></div>'}
+const NUMS={natcash:{name:'NatCash',label:'+509 4099-9707',copy:'40999707'},moncash:{name:'MonCash',label:'+509 4878-2328',copy:'48782328'}};
+const beatMap={};
+function htg(usd){return Math.round(Number(usd||0)*RATE).toLocaleString('en-US')}
+function t(en,fr){return '<span data-en="'+en+'" data-fr="'+fr+'">'+(current==='fr'?fr:en)+'</span>'}
+const modal=document.getElementById('modal'),mBody=document.getElementById('mBody');
+let ord={beat:null};
+function phs(){modal.querySelectorAll('[data-ph-en]').forEach(i=>{i.placeholder=current==='fr'?i.dataset.phFr:i.dataset.phEn})}
+const _language=language;language=function(l){_language(l);phs()};
+function show(html){mBody.innerHTML=html;language(current);modal.querySelector('.sheet').scrollTop=0}
+function openOrder(b){if(!b)return;ord={beat:b};modal.hidden=false;document.body.style.overflow='hidden';stepMode()}
+function closeOrder(){modal.hidden=true;document.body.style.overflow=''}
+document.getElementById('mClose').onclick=closeOrder;
+modal.addEventListener('click',e=>{if(e.target===modal)closeOrder()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeOrder()});
+
+function stepMode(){
+  const b=ord.beat;
+  show('<h3 class="mt">'+esc(b.title)+'</h3>'
+   +'<p class="muted">'+t('Choose how you want to pay.','Choisis comment tu veux payer.')+'</p>'
+   +'<div class="opt off"><div class="opttitle">'+t('Automatic payment','Paiement automatique')+' <span class="pill">'+t('Coming soon','Bientôt')+'</span></div>'
+   +priceLine(autoUsd(b.price))
+   +'<p class="muted">'+t(`Pay on a secure page. Your license and files arrive by email right away. The price is a little higher because it includes the payment service fees.`,`Paie sur une page sécurisée. Ta licence et tes fichiers arrivent par email tout de suite. Le prix est un peu plus élevé car il inclut les frais du service de paiement.`)+'</p>'
+   +'<p class="muted" style="font-size:12px"><b>'+t('Our advice:','Notre conseil :')+'</b> '+t('choose this if you want your files immediately.','choisis ceci si tu veux tes fichiers tout de suite.')+'</p></div>'
+   +'<div class="opt"><div class="opttitle">'+t('Manual payment (NatCash or MonCash)','Paiement manuel (NatCash ou MonCash)')+'</div>'
+   +priceLine(b.price)
+   +'<p class="muted">'+t(`Standard price. You send the money from your phone, then enter your transaction number. I check your payment, then your license and files are emailed to you. It takes a little longer than automatic payment.`,`Prix normal. Tu envoies l'argent depuis ton téléphone, puis tu saisis ton numéro de transaction. Je vérifie ton paiement, puis ta licence et tes fichiers te sont envoyés par email. Cela prend un peu plus de temps que le paiement automatique.`)+'</p>'
+   +'<p class="muted" style="font-size:12px"><b>'+t('Our advice:','Notre conseil :')+'</b> '+t('choose this for the best price if you can wait a little.','choisis ceci pour le meilleur prix si tu peux attendre un peu.')+'</p>'
+   +'<button class="btn gold small" id="goManual">'+t('Choose manual payment','Choisir le paiement manuel')+'</button></div>');
+  document.getElementById('goManual').onclick=stepMethod;
+}
+
+function stepMethod(){
+  show('<button class="back" id="bk">← '+t('Back','Retour')+'</button>'
+   +'<h3 class="mt">'+t('Which wallet will you use?','Quel portefeuille vas-tu utiliser ?')+'</h3>'
+   +'<button class="btn gold" data-m="natcash">NatCash</button>'
+   +'<button class="btn gold" data-m="moncash">MonCash</button>');
+  document.getElementById('bk').onclick=stepMode;
+  mBody.querySelectorAll('button[data-m]').forEach(x=>{x.onclick=()=>stepForm(x.dataset.m)});
+}
+
+function stepForm(m){
+  const b=ord.beat,n=NUMS[m];
+  show('<button class="back" id="bk">← '+t('Back','Retour')+'</button>'
+   +'<h3 class="mt">'+t('Pay with','Payer avec')+' '+n.name+'</h3>'
+   +'<ol class="steps">'
+   +'<li>'+t('Send','Envoie')+' <b>'+htg(b.price)+' HTG</b> '+t('to this '+n.name+' number:','à ce numéro '+n.name+' :')+' <b>'+n.label+'</b><br><button class="btn gold small copy" id="cpy" type="button">'+t('Copy number','Copier le numéro')+'</button></li>'
+   +'<li>'+t('You will receive an SMS with a transaction number.','Tu recevras un SMS avec un numéro de transaction.')+'</li>'
+   +'<li>'+t('Fill in the form below and submit.','Remplis le formulaire ci-dessous et envoie-le.')+'</li></ol>'
+   +'<p class="muted" style="font-size:12px">'+esc(b.title)+' = $'+Number(b.price).toFixed(2)+' · 1 USD = '+RATE+' HTG</p>'
+   +'<form id="orderForm">'
+   +'<label>'+t('Full name','Nom complet')+'</label><input id="o_name" required maxlength="80" autocomplete="name">'
+   +'<label>'+t('Email (your license will be sent here)','Email (ta licence sera envoyée ici)')+'</label><input id="o_email" type="email" required maxlength="120" autocomplete="email">'
+   +'<label>'+t('Transaction number (from the SMS)','Numéro de transaction (reçu par SMS)')+'</label><input id="o_ref" required minlength="4" maxlength="60">'
+   +'<button class="btn gold" id="o_btn" type="submit">'+t('I have paid — submit my order','J\'ai payé — envoyer ma commande')+'</button></form>'
+   +'<p class="muted" id="o_msg" style="font-size:13px"></p>');
+  document.getElementById('bk').onclick=stepMethod;
+  document.getElementById('cpy').onclick=async()=>{
+    const c=document.getElementById('cpy');
+    try{await navigator.clipboard.writeText(n.copy);c.textContent=current==='fr'?'Copié ✓':'Copied ✓'}
+    catch(e){c.textContent=n.copy}
+  };
+  document.getElementById('orderForm').addEventListener('submit',async ev=>{
+    ev.preventDefault();
+    const btn=document.getElementById('o_btn'),msg=document.getElementById('o_msg');
+    btn.disabled=true;msg.textContent=current==='fr'?'Envoi en cours...':'Sending...';
+    const row={
+      customer_name:document.getElementById('o_name').value.trim(),
+      customer_email:document.getElementById('o_email').value.trim(),
+      beat_id:b.id,
+      payment_method:m,
+      transaction_reference:document.getElementById('o_ref').value.trim(),
+      status:'pending'
+    };
+    try{
+      const {error}=await sbClient.from('orders').insert(row);
+      if(error){msg.textContent=(current==='fr'?'Erreur : ':'Error: ')+error.message;btn.disabled=false;return}
+      stepDone();
+    }catch(err){
+      msg.textContent=(current==='fr'?'Erreur : ':'Error: ')+err.message;btn.disabled=false;
+    }
+  });
+}
+
+function stepDone(){
+  const b=ord.beat;
+  const wa='https://wa.me/50940999707?text='+encodeURIComponent('Hello FLANKY BEAT! I just paid for: '+b.title);
+  show('<h3 class="mt">'+t('Order received ✓','Commande reçue ✓')+'</h3>'
+   +'<p class="muted">'+t(`Thank you! I will check your payment. As soon as it is confirmed, your license and files will be sent to your email (check your spam folder too).`,`Merci ! Je vais vérifier ton paiement. Dès qu'il est confirmé, ta licence et tes fichiers seront envoyés à ton email (regarde aussi dans les spams).`)+'</p>'
+   +'<a class="btn gold" href="'+wa+'" target="_blank" rel="noopener" style="display:block;text-align:center">'+t('Questions? WhatsApp','Une question ? WhatsApp')+'</a>'
+   +'<button class="btn outline" id="mDone" style="margin-left:0">'+t('Close','Fermer')+'</button>');
+  document.getElementById('mDone').onclick=closeOrder;
+}
+
 loadPublicBeats();
 </script>
 </body></html>
