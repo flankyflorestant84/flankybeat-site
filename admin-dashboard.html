@@ -164,27 +164,56 @@ async function loadBeats(){
 }
 
 async function loadOrders(){
-  const {data:orders, error} = await db
+  const {data:manual, error:e1} = await db
     .from("orders").select("*").order("created_at", {ascending:false});
-  if(error){
-    show("Erreur commandes : " + error.message);
+  if(e1){
+    show("Erreur commandes : " + e1.message);
     return false;
   }
-  const paid = orders.filter(o => o.status === "paid");
-  const revenue = paid.reduce((sum,o) => sum + Number(o.amount || 0), 0);
-  document.getElementById("orders").textContent = orders.length;
+  const {data:auto, error:e2} = await db
+    .from("auto_orders").select("*").order("created_at", {ascending:false});
+  if(e2){
+    show("Erreur commandes auto : " + e2.message);
+    return false;
+  }
+
+  const rows = [
+    ...manual.map(o => ({
+      client: o.customer_name || "Client",
+      amount: Number(o.amount || 0),
+      currency: o.currency || "USD",
+      status: o.status || "pending",
+      paid: o.status === "paid",
+      date: o.created_at
+    })),
+    ...auto.map(o => ({
+      client: o.email || "Client",
+      amount: Number(o.amount || 0),
+      currency: "HTG",
+      status: o.delivered ? "paid (livré)" : (o.token ? "paid (non livré)" : "pending"),
+      paid: !!o.token,
+      date: o.created_at
+    }))
+  ].sort((a,b) => new Date(b.date) - new Date(a.date));
+
+  const paid = rows.filter(r => r.paid);
+  const usd = paid.filter(r => r.currency === "USD").reduce((s,r) => s + r.amount, 0);
+  const htg = paid.filter(r => r.currency === "HTG").reduce((s,r) => s + r.amount, 0);
+
+  document.getElementById("orders").textContent = rows.length;
   document.getElementById("sales").textContent = paid.length;
-  document.getElementById("revenue").textContent = "$" + revenue.toFixed(2);
+  document.getElementById("revenue").textContent =
+    "$" + usd.toFixed(2) + (htg ? " + " + htg.toFixed(2) + " HTG" : "");
   document.getElementById("orderList").innerHTML =
-    orders.slice(0,10).map(o => `
+    rows.slice(0,10).map(r => `
 <tr>
-<td>${escapeHTML(o.customer_name || "Client")}</td>
-<td>${Number(o.amount || 0).toFixed(2)} ${escapeHTML(o.currency || "USD")}</td>
-<td>${escapeHTML(o.status || "pending")}</td>
-<td>${new Date(o.created_at).toLocaleDateString()}</td>
+<td>${escapeHTML(r.client)}</td>
+<td>${r.amount.toFixed(2)} ${escapeHTML(r.currency)}</td>
+<td>${escapeHTML(r.status)}</td>
+<td>${new Date(r.date).toLocaleDateString()}</td>
 </tr>`).join("") || "<tr><td colspan='4'>Aucune commande</td></tr>";
   return true;
-}
+  }
 
 async function loadDashboard(){
   try{
