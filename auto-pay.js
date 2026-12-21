@@ -1,7 +1,7 @@
-/* Paiement automatique : remplace la fenêtre "Acheter" pour activer le bouton automatique.
-   À charger APRÈS le script principal : <script src="auto-pay.js"></script> avant </body>. */
+/* Paiement automatique : remplace la fenêtre "Acheter" pour activer le bouton automatique. */
 (function () {
   const API = 'https://dtnqpcyjhpruizcgplqt.supabase.co/functions/v1/api';
+
   window.stepMode = function () {
     const b = ord.beat;
     show('<h3 class="mt">' + esc(b.title) + '</h3>'
@@ -41,11 +41,12 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ beatId: b.id, email: email })
       });
-      const d = await r.json();
+      const d = await r.json().catch(function () { return {}; });
       if (d.payment_url) { window.location.href = d.payment_url; return; }
-      msg.textContent = fr ? 'Paiement automatique indisponible. Essaie le paiement manuel.' : 'Automatic payment unavailable. Try manual payment.';
+      msg.textContent = (fr ? 'Paiement automatique indisponible. Code : ' : 'Automatic payment unavailable. Code: ')
+        + r.status + ' / ' + (d.error || 'inconnu') + (d.message ? ' / ' + d.message : '');
     } catch (e) {
-      msg.textContent = fr ? 'Erreur réseau. Réessaie.' : 'Network error. Try again.';
+      msg.textContent = (fr ? 'Erreur réseau : ' : 'Network error: ') + e.message;
     }
     bt.disabled = false;
   }
