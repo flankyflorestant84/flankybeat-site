@@ -7,13 +7,21 @@ const AUTO_MARKUP = 1.16;   // prix automatique = prix normal x 1,16 (frais Zafe
 const LINK_HOURS = 48;      // durée de vie du lien de téléchargement
 const MAX_DOWNLOADS = 3;    // nombre max de téléchargements par lien
 
-// CATALOGUE : id du beat -> titre + prix de base en HTG (prix du paiement manuel).
-// L'id doit être identique à celui utilisé sur le site ET au nom du fichier ZIP
-// envoyé dans le stockage privé.
-const BEATS = {
-  "beat-001": { title: "Nom du beat 1", priceHTG: 2700 },
-  // "beat-002": { title: "Nom du beat 2", priceHTG: 2000 },
-};
+// Le catalogue (titres et prix en USD) vient de Supabase, comme sur le site.
+const SB_URL = "https://dtnqpcyjhpruizcgplqt.supabase.co";
+const SB_KEY = "sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y"; // clé publique, la même que dans index.html
+const RATE = 135; // 1 USD = 135 HTG (même taux que le site)
+
+async function getBeat(id) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(id || ""))) return null;
+  const r = await fetch(
+    `${SB_URL}/rest/v1/beats?id=eq.${encodeURIComponent(id)}&is_active=eq.true&select=id,title,price`,
+    { headers: { apikey: SB_KEY } }
+  );
+  if (!r.ok) return null;
+  const rows = await r.json().catch(() => []);
+  return rows[0] || null;
+}
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -42,13 +50,13 @@ async function createPayment(req) {
   let body;
   try { body = await req.json(); } catch { return json({ error: "bad_request" }, 400); }
 
-  const beat = BEATS[body.beatId];
+  const beat = await getBeat(body.beatId);
   const email = String(body.email || "").trim().toLowerCase();
   if (!beat) return json({ error: "beat_inconnu" }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "email_invalide" }, 400);
 
   // Le prix vient TOUJOURS du serveur, jamais du navigateur.
-  const amount = Math.round(beat.priceHTG * AUTO_MARKUP).toFixed(2);
+  const amount = Math.round(Number(beat.price) * AUTO_MARKUP * RATE).toFixed(2);
   const referenceId = `fb-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const siteUrl = process.env.SITE_URL;
 
@@ -66,7 +74,8 @@ async function createPayment(req) {
   if (!r.ok || !data.payment_url) return json({ error: data.code || "paiement_indisponible" }, 502);
 
   await getStore({ name: "orders", consistency: "strong" }).setJSON(referenceId, {
-    beatId: body.beatId,
+    beatId: String(beat.id),
+    title: beat.title,
     email,
     amount,
     transactionId: data.transaction_id,
@@ -115,6 +124,7 @@ async function webhook(req) {
     const token = crypto.randomBytes(24).toString("hex");
     await getStore({ name: "downloads", consistency: "strong" }).setJSON(token, {
       beatId: order.beatId,
+      title: order.title || order.beatId,
       expires: Date.now() + LINK_HOURS * 3600 * 1000,
       uses: 0,
     });
@@ -122,7 +132,6 @@ async function webhook(req) {
     await orders.setJSON(ref, order);
   }
 
-  const beat = BEATS[order.beatId];
   const link = `${process.env.SITE_URL}/api/download?token=${order.token}`;
   const transporter = nodemailer.createTransport({
     service: "gmail",
@@ -131,7 +140,7 @@ async function webhook(req) {
   await transporter.sendMail({
     from: `Flankybeat <${process.env.GMAIL_USER}>`,
     to: order.email,
-    subject: `Ton beat « ${beat?.title || order.beatId} » est prêt`,
+    subject: `Ton beat « ${order.title || order.beatId} » est prêt`,
     text:
       `Merci pour ton achat !\n\n` +
       `Télécharge ton beat ici : ${link}\n\n` +
@@ -165,7 +174,7 @@ async function download(req) {
   return new Response(file, {
     headers: {
       "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="${rec.beatId}.zip"`,
+      "Content-Disposition": `attachment; filename="${String(rec.title || rec.beatId).replace(/[^A-Za-z0-9]+/g, "-")}.zip"`,
       "Cache-Control": "no-store",
     },
   });
