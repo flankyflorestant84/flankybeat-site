@@ -115,7 +115,34 @@ function makeSlug(title){
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return (base || "beat") + "-" + Math.random().toString(36).slice(2,6);
 }
-
+async function trimTo50s(file){
+  const buf = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(buf);
+  const rate = audio.sampleRate;
+  const len = Math.min(audio.length, rate * 50);
+  const ch = Math.min(audio.numberOfChannels, 2);
+  const data = [];
+  for(let c = 0; c < ch; c++) data.push(audio.getChannelData(c).subarray(0, len));
+  const bytes = 44 + len * ch * 2;
+  const view = new DataView(new ArrayBuffer(bytes));
+  const w = (o, s) => { for(let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); view.setUint32(4, bytes - 8, true); w(8, "WAVE"); w(12, "fmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, ch, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * ch * 2, true);
+  view.setUint16(32, ch * 2, true); view.setUint16(34, 16, true);
+  w(36, "data"); view.setUint32(40, len * ch * 2, true);
+  let o = 44;
+  for(let i = 0; i < len; i++){
+    for(let c = 0; c < ch; c++){
+      const s = Math.max(-1, Math.min(1, data[c][i]));
+      view.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      o += 2;
+    }
+  }
+  ctx.close();
+  return new Blob([view], {type: "audio/wav"});
+}
 async function checkAdmin(){
   const {data:sessionData, error:sessionError} = await db.auth.getSession();
   if(sessionError){
@@ -253,23 +280,32 @@ document.getElementById("beatForm").addEventListener("submit", async (e) => {
     coverUrl = db.storage.from("beat-covers").getPublicUrl(path).data.publicUrl;
   }
 
-  // Audio preview (facultatif)
+  // Audio preview (facultatif) : coupé à 50 secondes
   let audioUrl = null;
   const audioFile = document.getElementById("b_audio").files[0];
   if(audioFile){
-    if(audioFile.size > 20 * 1024 * 1024){
-      showBeat("Audio trop lourd (max 20 Mo).");
+    if(audioFile.size > 100 * 1024 * 1024){
+      showBeat("Audio trop lourd (max 100 Mo).");
       return;
     }
-    const aext = (audioFile.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp3";
-    const apath = slug + "." + aext;
+    showBeat("Découpe de l'audio (50 secondes)...");
+    let trimmed;
+    try{
+      trimmed = await trimTo50s(audioFile);
+    }catch(err){
+      showBeat("Erreur audio : impossible de lire ce fichier.");
+      return;
+    }
+    const apath = slug + ".wav";
     showBeat("Envoi de l'audio...");
     const {error:audioError} = await db.storage
-      .from("beat-previews").upload(apath, audioFile, {contentType: audioFile.type});
+      .from("beat-previews").upload(apath, trimmed, {contentType: "audio/wav"});
     if(audioError){
       showBeat("Erreur audio : " + audioError.message);
       return;
     }
+    audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
+      }
     audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
   }
 
