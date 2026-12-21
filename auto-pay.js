@@ -1,6 +1,7 @@
 /* Paiement automatique : remplace la fenêtre "Acheter" pour activer le bouton automatique.
    À charger APRÈS le script principal : <script src="auto-pay.js"></script> avant </body>. */
 (function () {
+  const API = 'https://dtnqpcyjhpruizcgplqt.supabase.co/functions/v1/api';
   window.stepMode = function () {
     const b = ord.beat;
     show('<h3 class="mt">' + esc(b.title) + '</h3>'
@@ -35,7 +36,7 @@
     bt.disabled = true;
     msg.textContent = fr ? 'Redirection vers le paiement...' : 'Redirecting to payment...';
     try {
-      const r = await fetch('/api/create-payment', {
+      const r = await fetch(API + '/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ beatId: b.id, email: email })
