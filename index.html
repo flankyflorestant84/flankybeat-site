@@ -1,200 +1,231 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Buffer } from "node:buffer";
-import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
-
-const ZAFEW = "https://zafew.com/v1";
-const AUTO_MARKUP = 1.16; // prix automatique = prix manuel x 1,16 (frais Zafew)
-const RATE = 135;         // 1 USD = 135 HTG (même taux que le site)
-const LINK_HOURS = 48;    // durée de vie du lien de téléchargement
-const MAX_DOWNLOADS = 3;  // nombre max de téléchargements par lien
-
-const admin = createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-);
-
-const siteUrl = () => (Deno.env.get("SITE_URL") || "").replace(/\/+$/, "");
-const siteOrigin = () => {
-  try { return new URL(siteUrl()).origin; } catch { return "*"; }
-};
-const cors = () => ({
-  "Access-Control-Allow-Origin": siteOrigin(),
-  "Access-Control-Allow-Headers": "content-type, apikey, authorization",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="FLANKY BEAT — premium Afrobeat, Trap and custom instrumentals.">
+<title>FLANKY BEAT — Beat Store & Music Licensing</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#080808;--panel:#121212;--gold:#e1b642;--gold2:#ffe08a;--white:#f7f5ef;--muted:#b5b0a6;--line:#3a301b}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,Helvetica,sans-serif}
+a{color:inherit;text-decoration:none}.wrap{width:min(1160px,92%);margin:auto}
+header{position:sticky;top:0;z-index:20;background:#080808ed;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+nav{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;letter-spacing:1.5px;font-size:21px}.brand small{display:block;font-size:9px;letter-spacing:2px;color:#c8c1b3;margin-top:4px}
+.mark{width:48px;height:48px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;color:var(--gold);font-weight:900;font-size:19px;position:relative}
+.mark:before{content:"♛";position:absolute;top:-13px;font-size:17px;color:var(--gold)}
+.brand b span{color:var(--gold)}
+.navlinks{display:flex;gap:22px;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#e4e0d8}.navlinks a:hover{color:var(--gold)}
+.lang{border:1px solid var(--line);background:#111;color:white;padding:9px 12px;border-radius:4px;cursor:pointer}
+.hero{min-height:490px;display:flex;align-items:center;background:radial-gradient(ellipse at 78% 45%,#76521d55,transparent 38%),linear-gradient(100deg,#080808 48%,#1b1408)}
+.hero-content{padding:75px 0;max-width:760px}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:4px;text-transform:uppercase;font-weight:bold}
+h1{font-size:clamp(48px,8vw,86px);line-height:.98;letter-spacing:-3px;margin:17px 0}h1 span{color:var(--gold)}
+.lead{max-width:570px;color:#d0cbc2;font-size:17px;line-height:1.75}
+.btn{display:inline-block;border:1px solid var(--gold);padding:14px 20px;border-radius:3px;font-weight:bold;font-size:12px;letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.btn.gold{background:var(--gold);color:#111}.btn.outline{color:var(--gold);margin-left:9px;background:transparent}
+section{padding:70px 0}.section-head{margin-bottom:26px}h2{font-size:34px;margin:9px 0}.muted{color:var(--muted);line-height:1.7}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px}
+.card{background:var(--panel);border:1px solid #302b20;border-radius:6px;overflow:hidden}
+.art{height:145px;display:grid;place-items:center;color:var(--gold);font-size:30px;font-weight:900;letter-spacing:4px;background:radial-gradient(circle at 70% 30%,#75531e66,transparent 40%),linear-gradient(135deg,#292013,#101010)}
+.cardbody{padding:17px}.tag{color:var(--gold);font-size:10px;text-transform:uppercase;letter-spacing:2px}.card h3{margin:8px 0}.meta{font-size:12px;color:var(--muted);margin:8px 0 14px}.price{font-size:19px;font-weight:bold;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.small{padding:10px 12px;font-size:10px}
+.license-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.license{background:#111;border:1px solid var(--line);padding:20px;border-radius:5px}.license h3{color:var(--gold);margin-top:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:25px;align-items:center}.panel{background:linear-gradient(135deg,#21190b,#111);border:1px solid var(--line);padding:25px;border-radius:6px}.panel li{line-height:2;color:#d8d2c7}
+.contact{background:linear-gradient(120deg,#201808,#111);border:1px solid var(--line);padding:30px;border-radius:7px}
+.wa-float{position:fixed;right:18px;bottom:18px;z-index:30;background:#159b52;color:white;padding:13px 17px;border-radius:40px;font-weight:bold;box-shadow:0 5px 25px #0009}
+footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.cover{width:100%;height:190px;object-fit:cover;display:block}.card audio{width:100%;height:38px;margin-top:6px}
+.modal{position:fixed;inset:0;background:#000000cc;z-index:60;display:flex;align-items:flex-end;justify-content:center}.modal[hidden]{display:none}
+.sheet{position:relative;background:#121212;border:1px solid var(--line);border-radius:12px 12px 0 0;width:min(560px,100%);max-height:92vh;overflow:auto;padding:26px 20px}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:12px}}
+.close{position:absolute;top:8px;right:12px;background:none;border:0;color:#fff;font-size:32px;cursor:pointer;line-height:1}
+.opt{border:1px solid var(--line);border-radius:8px;padding:16px;margin:14px 0;background:#0d0d0d}.opt.off{opacity:.55}
+.opttitle{font-weight:bold;color:var(--gold)}
+.pill{font-size:10px;border:1px solid var(--gold);border-radius:20px;padding:2px 8px;margin-left:6px;letter-spacing:1px;text-transform:uppercase;color:var(--gold)}
+.steps{padding-left:20px;line-height:1.8;color:#d8d2c7}
+.sheet label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.sheet input{width:100%;padding:12px;background:#1a1a1a;border:1px solid #444;border-radius:6px;color:#fff;font-size:16px}
+.sheet .btn{margin-top:14px;width:100%;text-align:center}.sheet .btn.copy{width:auto;margin:6px 0 0;padding:8px 12px}
+.back{background:none;border:0;color:var(--muted);cursor:pointer;padding:0;margin-bottom:12px;font-size:13px}
+.htg{font-size:12px;color:var(--muted);font-weight:normal}.mt{margin:0 0 6px;font-size:22px}
+@media(max-width:760px){.navlinks{display:none}.grid{grid-template-columns:1fr}.license-grid{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.hero{min-height:430px}.hero-content{padding:55px 0}}
+@media(max-width:430px){.license-grid{grid-template-columns:1fr}.brand{font-size:17px}.btn.outline{margin:10px 0 0}}
+</style></head>
+<body>
+<header><div class="wrap"><nav>
+<a class="brand" href="#"><span class="mark">FB</span><span><b>FLANKY<span> BEAT</span></b><small>BEAT PRODUCTION • MUSIC LICENSING</small></span></a>
+<div class="navlinks"><a href="#home" data-en="Home" data-fr="Accueil">Home</a><a href="#beats" data-en="Beat Store" data-fr="Boutique">Beat Store</a><a href="#licenses" data-en="Licensing" data-fr="Licences">Licensing</a><a href="#about" data-en="About" data-fr="À propos">About</a><a href="#contact" data-en="Contact" data-fr="Contact">Contact</a></div>
+<button class="lang" id="langBtn">FR</button>
+</nav></div></header>
+<main>
+<section class="hero" id="home"><div class="wrap hero-content">
+<div class="eyebrow" data-en="Independent beatmaker • Haiti" data-fr="Beatmaker indépendant • Haïti">Independent beatmaker • Haiti</div>
+<h1>CREATE. INSPIRE.<br><span>PRODUCE.</span></h1>
+<p class="lead" data-en="Premium Afrobeat, Trap and custom instrumentals for artists, creators and dreamers. Find your sound and bring your next record to life." data-fr="Des instrumentales Afrobeat, Trap et sur mesure pour les artistes, créateurs et passionnés. Trouve ton son et donne vie à ton prochain morceau.">Premium Afrobeat, Trap and custom instrumentals for artists, creators and dreamers. Find your sound and bring your next record to life.</p>
+<a class="btn gold" href="#beats" data-en="Explore beats →" data-fr="Découvrir les beats →">Explore beats →</a><a class="btn outline" href="#contact" data-en="Contact me" data-fr="Me contacter">Contact me</a>
+</div></section>
+<section id="beats"><div class="wrap">
+<div class="section-head"><div class="eyebrow" data-en="The beat store" data-fr="La boutique de beats">The beat store</div><h2 data-en="Find your next sound" data-fr="Trouve ton prochain son">Find your next sound</h2><p class="muted" data-en="Listen to previews, choose a license and get in touch to purchase." data-fr="Écoute les extraits, choisis une licence et contacte-moi pour acheter.">Listen to previews, choose a license and get in touch to purchase.</p></div>
+<div class="grid">
+<div id="beatGrid" style="display:contents"></div>
+<article class="card"><div class="art">CUSTOM</div><div class="cardbody"><div class="tag" data-en="Custom production" data-fr="Production sur mesure">Custom production</div><h3 data-en="Your Sound" data-fr="Ton son">Your Sound</h3><div class="meta" data-en="A beat made for your project" data-fr="Un beat créé pour ton projet">A beat made for your project</div><div class="price" data-en="Request a quote" data-fr="Demander un devis">Request a quote</div><div class="row"><button class="btn gold small" onclick="chat('Custom beat')" data-en="Request a beat" data-fr="Commander">Request a beat</button></div></div></article>
+</div><p class="muted" id="beatStatus" style="font-size:12px"></p>
+</div></section>
+<section id="licenses"><div class="wrap"><div class="eyebrow" data-en="Simple and transparent" data-fr="Simple et transparent">Simple and transparent</div><h2 data-en="Choose your license" data-fr="Choisis ta licence">Choose your license</h2><p class="muted" data-en="License terms and prices will be clearly shown before purchase." data-fr="Les conditions et les prix des licences seront affichés clairement avant l'achat.">License terms and prices will be clearly shown before purchase.</p>
+<div class="license-grid"><div class="license"><h3>Free</h3><p class="muted" data-en="Approved non-commercial/demo use with producer credit." data-fr="Usage démo/non commercial autorisé avec crédit au producteur.">Approved non-commercial/demo use with producer credit.</p></div><div class="license"><h3>Basic</h3><p class="muted" data-en="Limited commercial use under written terms." data-fr="Usage commercial limité selon les conditions écrites.">Limited commercial use under written terms.</p></div><div class="license"><h3>Premium</h3><p class="muted" data-en="Expanded commercial usage rights." data-fr="Droits d'utilisation commerciale élargis.">Expanded commercial usage rights.</p></div><div class="license"><h3>Exclusive</h3><p class="muted" data-en="Exclusive agreement, subject to availability and contract." data-fr="Accord exclusif, selon disponibilité et contrat.">Exclusive agreement, subject to availability and contract.</p></div></div>
+</div></section>
+<section id="about"><div class="wrap two"><div><div class="eyebrow" data-en="The producer" data-fr="Le producteur">The producer</div><h2>FLANKY BEAT</h2><p class="muted" data-en="Independent beatmaker creating across Afrobeat, Trap and more. The mission: give artists a distinctive sound and a straightforward way to license it." data-fr="Beatmaker indépendant qui crée dans l'Afrobeat, le Trap et d'autres styles. La mission : offrir aux artistes un son distinctif et une façon simple d'obtenir une licence.">Independent beatmaker creating across Afrobeat, Trap and more. The mission: give artists a distinctive sound and a straightforward way to license it.</p></div><div class="panel"><h3 style="color:var(--gold)" data-en="How it works" data-fr="Comment ça marche">How it works</h3><ol><li data-en="Listen to a beat preview." data-fr="Écoute l'extrait du beat.">Listen to a beat preview.</li><li data-en="Choose a license or request a custom beat." data-fr="Choisis une licence ou commande un beat sur mesure.">Choose a license or request a custom beat.</li><li data-en="Complete your purchase and receive your files and license." data-fr="Finalise l'achat et reçois tes fichiers et ta licence.">Complete your purchase and receive your files and license.</li></ol></div></div></section>
+<section id="contact"><div class="wrap"><div class="contact"><div class="eyebrow" data-en="Let's create" data-fr="Créons ensemble">Let's create</div><h2 data-en="Ready to make something?" data-fr="Prêt à créer quelque chose ?">Ready to make something?</h2><p class="muted" data-en="For beat purchases, custom production, collaborations and licensing questions, message FLANKY BEAT." data-fr="Pour acheter un beat, une production sur mesure, une collaboration ou une question de licence, écris à FLANKY BEAT.">For beat purchases, custom production, collaborations and licensing questions, message FLANKY BEAT.</p><a class="btn gold" href="https://wa.me/50940999707" target="_blank" rel="noopener" data-en="WhatsApp: +509 4099-9707" data-fr="WhatsApp : +509 4099-9707">WhatsApp: +509 4099-9707</a></div></div></section>
+</main>
+<a class="wa-float" href="https://wa.me/50940999707" target="_blank" rel="noopener">WhatsApp ↗</a>
+<footer><div class="wrap foot"><span>© <span id="year"></span> FLANKY BEAT. <span data-en="All rights reserved." data-fr="Tous droits réservés.">All rights reserved.</span></span><span>Afrobeat • Trap • Custom Production</span></div></footer>
+<script>
+let current='en';const btn=document.getElementById('langBtn');
+function language(l){current=l;document.documentElement.lang=l;document.querySelectorAll('[data-en]').forEach(e=>e.innerHTML=e.dataset[l]);btn.textContent=l==='en'?'FR':'EN'}
+btn.addEventListener('click',()=>language(current==='en'?'fr':'en'));
+function chat(beat){const msg=encodeURIComponent('Hello FLANKY BEAT! I am interested in: '+beat);window.open('https://wa.me/50940999707?text='+msg,'_blank')}
+function buy(beat){alert(current==='en'?'Guest checkout is planned. For now, contact FLANKY BEAT on WhatsApp to complete your purchase.':'Le paiement invité est prévu. Pour le moment, contacte FLANKY BEAT sur WhatsApp pour finaliser ton achat.');chat(beat)}
+document.getElementById('year').textContent=new Date().getFullYear();
+</script>
+<div id="modal" class="modal" hidden><div class="sheet"><button class="close" id="mClose" aria-label="Close">×</button><div id="mBody"></div></div></div>
+<script>
+const SB_URL="https://dtnqpcyjhpruizcgplqt.supabase.co";
+const SB_KEY="sb_publishable_gFnsBvyqqXe6HgyMR_qf8Q_ag4rFp_Y";
+const sbClient=window.supabase.createClient(SB_URL,SB_KEY);
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function loadPublicBeats(){
+  const grid=document.getElementById('beatGrid');
+  const status=document.getElementById('beatStatus');
+  try{
+    const {data,error}=await sbClient.from('beats')
+      .select('id,title,genre,bpm,musical_key,price,cover_url,audio_url')
+      .eq('is_active',true).order('created_at',{ascending:false});
+    if(error){status.textContent='Erreur : '+error.message;return}
+    if(!data.length){
+      status.innerHTML='<span data-en="New beats coming soon." data-fr="De nouveaux beats arrivent bientôt.">New beats coming soon.</span>';
+      language(current);return;
+    }
+    status.textContent='';
+    data.forEach(b=>{beatMap[b.id]=b});
+    grid.innerHTML=data.map(b=>{
+      const media=b.cover_url
+        ?'<img class="cover" alt="" loading="lazy" src="'+esc(b.cover_url)+'">'
+        :'<div class="art">'+esc((b.genre||'BEAT').toUpperCase())+'</div>';
+      const meta=[b.bpm?b.bpm+' BPM':'',b.musical_key||''].filter(Boolean).join(' • ');
+      const audio=b.audio_url?'<audio controls preload="none" src="'+esc(b.audio_url)+'"></audio>':'';
+      return '<article class="card">'+media+'<div class="cardbody">'
+        +'<div class="tag">'+esc(b.genre||'Beat')+'</div>'
+        +'<h3>'+esc(b.title)+'</h3>'
+        +(meta?'<div class="meta">'+esc(meta)+'</div>':'')
+        +audio
+        +'<div class="row"><button class="btn gold small" data-act="buy" data-id="'+esc(b.id)+'" data-title="'+esc(b.title)+'" data-en="Buy license" data-fr="Acheter">Buy license</button>'
+        +'<button class="btn small" data-act="chat" data-title="'+esc(b.title)+'">WhatsApp</button></div>'
+        +'</div></article>';
+    }).join('');
+    language(current);
+  }catch(e){status.textContent='Erreur : '+e.message}
+}
+document.getElementById('beatGrid').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  if(b.dataset.act==='buy')openOrder(beatMap[b.dataset.id]);else chat(b.dataset.title);
 });
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json", ...cors() },
-  });
-const zafewHeaders = (extra: Record<string, string> = {}) => ({
-  Authorization: `Bearer ${Deno.env.get("ZAFEW_SECRET_KEY")}`,
-  "Content-Type": "application/json",
-  ...extra,
-});
+/* ===== Commande manuelle (NatCash / MonCash) ===== */
+const RATE=135;
+const AUTO_FACTOR=1.16; /* prix automatique = prix manuel x 1.16 (frais Zafew inclus) */
+function autoUsd(usd){return Number(usd||0)*AUTO_FACTOR}
+function priceLine(usd){return '<div class="price">$'+Number(usd).toFixed(2)+' <span class="htg">≈ '+htg(usd)+' HTG</span></div>'}
+const NUMS={natcash:{name:'NatCash',label:'+509 4099-9707',copy:'40999707'},moncash:{name:'MonCash',label:'+509 4878-2328',copy:'48782328'}};
+const beatMap={};
+function htg(usd){return Math.round(Number(usd||0)*RATE).toLocaleString('en-US')}
+function t(en,fr){return '<span data-en="'+en+'" data-fr="'+fr+'">'+(current==='fr'?fr:en)+'</span>'}
+const modal=document.getElementById('modal'),mBody=document.getElementById('mBody');
+let ord={beat:null};
+function phs(){modal.querySelectorAll('[data-ph-en]').forEach(i=>{i.placeholder=current==='fr'?i.dataset.phFr:i.dataset.phEn})}
+const _language=language;language=function(l){_language(l);phs()};
+function show(html){mBody.innerHTML=html;language(current);modal.querySelector('.sheet').scrollTop=0}
+function openOrder(b){if(!b)return;ord={beat:b};modal.hidden=false;document.body.style.overflow='hidden';stepMode()}
+function closeOrder(){modal.hidden=true;document.body.style.overflow=''}
+document.getElementById('mClose').onclick=closeOrder;
+modal.addEventListener('click',e=>{if(e.target===modal)closeOrder()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeOrder()});
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors() });
-  const action = new URL(req.url).pathname.split("/").filter(Boolean).pop();
-  try {
-    if (req.method === "POST" && action === "create-payment") return await createPayment(req);
-    if (req.method === "POST" && action === "webhook") return await webhook(req);
-    if (req.method === "GET" && action === "download") return await download(req);
-  } catch (e) {
-    console.error(e);
-    return json({ error: "server_error" }, 500);
-  }
-  return json({ error: "not_found" }, 404);
-});
-
-// Le prix vient TOUJOURS de la base de données, jamais du navigateur.
-async function getBeat(id: unknown) {
-  const s = String(id ?? "");
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(s)) return null;
-  const { data } = await admin
-    .from("beats")
-    .select("id,title,price")
-    .eq("id", s)
-    .eq("is_active", true)
-    .maybeSingle();
-  return data;
+function stepMode(){
+  const b=ord.beat;
+  show('<h3 class="mt">'+esc(b.title)+'</h3>'
+   +'<p class="muted">'+t('Choose how you want to pay.','Choisis comment tu veux payer.')+'</p>'
+   +'<div class="opt off"><div class="opttitle">'+t('Automatic payment','Paiement automatique')+' <span class="pill">'+t('Coming soon','Bientôt')+'</span></div>'
+   +priceLine(autoUsd(b.price))
+   +'<p class="muted">'+t(`Pay on a secure page. Your license and files arrive by email right away. The price is a little higher because it includes the payment service fees.`,`Paie sur une page sécurisée. Ta licence et tes fichiers arrivent par email tout de suite. Le prix est un peu plus élevé car il inclut les frais du service de paiement.`)+'</p>'
+   +'<p class="muted" style="font-size:12px"><b>'+t('Our advice:','Notre conseil :')+'</b> '+t('choose this if you want your files immediately.','choisis ceci si tu veux tes fichiers tout de suite.')+'</p></div>'
+   +'<div class="opt"><div class="opttitle">'+t('Manual payment (NatCash or MonCash)','Paiement manuel (NatCash ou MonCash)')+'</div>'
+   +priceLine(b.price)
+   +'<p class="muted">'+t(`Standard price. You send the money from your phone, then enter your transaction number. I check your payment, then your license and files are emailed to you. It takes a little longer than automatic payment.`,`Prix normal. Tu envoies l'argent depuis ton téléphone, puis tu saisis ton numéro de transaction. Je vérifie ton paiement, puis ta licence et tes fichiers te sont envoyés par email. Cela prend un peu plus de temps que le paiement automatique.`)+'</p>'
+   +'<p class="muted" style="font-size:12px"><b>'+t('Our advice:','Notre conseil :')+'</b> '+t('choose this for the best price if you can wait a little.','choisis ceci pour le meilleur prix si tu peux attendre un peu.')+'</p>'
+   +'<button class="btn gold small" id="goManual">'+t('Choose manual payment','Choisir le paiement manuel')+'</button></div>');
+  document.getElementById('goManual').onclick=stepMethod;
 }
 
-// 1) Le client clique « Payer automatiquement »
-async function createPayment(req: Request) {
-  let body: any;
-  try { body = await req.json(); } catch { return json({ error: "bad_request" }, 400); }
-
-  const beat = await getBeat(body.beatId);
-  const email = String(body.email || "").trim().toLowerCase();
-  if (!beat) return json({ error: "beat_inconnu" }, 400);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
-    return json({ error: "email_invalide" }, 400);
-  }
-
-  const amount = Math.round(Number(beat.price) * AUTO_MARKUP * RATE).toFixed(2);
-  const referenceId = `fb-${Date.now()}-${randomBytes(4).toString("hex")}`;
-
-  const { error: dbErr } = await admin.from("auto_orders").insert({
-    reference_id: referenceId,
-    beat_id: String(beat.id),
-    title: beat.title,
-    email,
-    amount,
-  });
-  if (dbErr) { console.error(dbErr); return json({ error: "server_error" }, 500); }
-
-  const r = await fetch(`${ZAFEW}/pay-create`, {
-    method: "POST",
-    headers: zafewHeaders({ "Idempotency-Key": referenceId }),
-    body: JSON.stringify({
-      amount,
-      referenceId,
-      returnUrl: `${siteUrl()}/merci.html`,
-      cancelUrl: siteUrl() || undefined,
-    }),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok || !data.payment_url) return json({ error: data.code || "paiement_indisponible" }, 502);
-
-  return json({ payment_url: data.payment_url });
+function stepMethod(){
+  show('<button class="back" id="bk">← '+t('Back','Retour')+'</button>'
+   +'<h3 class="mt">'+t('Which wallet will you use?','Quel portefeuille vas-tu utiliser ?')+'</h3>'
+   +'<button class="btn gold" data-m="natcash">NatCash</button>'
+   +'<button class="btn gold" data-m="moncash">MonCash</button>');
+  document.getElementById('bk').onclick=stepMode;
+  mBody.querySelectorAll('button[data-m]').forEach(x=>{x.onclick=()=>stepForm(x.dataset.m)});
 }
 
-// 2) Zafew prévient que le paiement a réussi : on envoie le lien par email
-async function webhook(req: Request) {
-  const raw = await req.text();
-  const signature = req.headers.get("x-zafew-signature") || "";
-  const expected = createHmac("sha256", Deno.env.get("ZAFEW_WEBHOOK_SECRET") || "")
-    .update(raw)
-    .digest("hex");
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return new Response("signature invalide", { status: 400 });
-  }
-
-  const event = JSON.parse(raw);
-  if (event.event !== "payment.succeeded") return new Response("ok", { status: 200 });
-
-  const ref = event.data?.reference_id;
-  const { data: order } = await admin
-    .from("auto_orders").select("*").eq("reference_id", ref).maybeSingle();
-  if (!order) return new Response("commande inconnue", { status: 200 });
-  if (order.delivered) return new Response("déjà livré", { status: 200 });
-
-  // Double vérification auprès de Zafew (ne jamais se fier au seul webhook)
-  const v = await fetch(`${ZAFEW}/payments/${event.data.transaction_id}`, { headers: zafewHeaders() });
-  const pay = await v.json().catch(() => ({}));
-  if (!v.ok || pay.status !== "succeeded" || Number(pay.amount) !== Number(order.amount)) {
-    return new Response("vérification échouée", { status: 500 }); // Zafew réessaiera
-  }
-
-  // Lien de téléchargement (créé une seule fois, même si le webhook est rejoué)
-  let token: string = order.token;
-  if (!token) {
-    token = randomBytes(24).toString("hex");
-    const expires = new Date(Date.now() + LINK_HOURS * 3600 * 1000).toISOString();
-    const { error } = await admin
-      .from("auto_orders").update({ token, token_expires: expires }).eq("reference_id", ref);
-    if (error) { console.error(error); return new Response("erreur base", { status: 500 }); }
-  }
-
-  const link = `${Deno.env.get("SUPABASE_URL")}/functions/v1/api/download?token=${token}`;
-  const user = Deno.env.get("GMAIL_USER")!;
-  const client = new SMTPClient({
-    connection: {
-      hostname: "smtp.gmail.com",
-      port: 465,
-      tls: true,
-      auth: { username: user, password: Deno.env.get("GMAIL_APP_PASSWORD")! },
-    },
-  });
-  await client.send({
-    from: `Flankybeat <${user}>`,
-    to: order.email,
-    subject: `Ton beat « ${order.title || ""} » est prêt`,
-    content:
-      `Merci pour ton achat !\n\n` +
-      `Télécharge ton beat ici : ${link}\n\n` +
-      `Ce lien est valable ${LINK_HOURS} heures et ${MAX_DOWNLOADS} téléchargements maximum. ` +
-      `Garde bien les fichiers après le téléchargement.\n\nFlankybeat`,
-  });
-  await client.close();
-
-  await admin.from("auto_orders").update({ delivered: true }).eq("reference_id", ref);
-  return new Response("ok", { status: 200 });
-}
-
-// 3) Le client clique le lien reçu par email : on lui donne le fichier privé
-async function download(req: Request) {
-  const token = new URL(req.url).searchParams.get("token") || "";
-  if (!/^[a-f0-9]{48}$/.test(token)) return new Response("Lien invalide", { status: 404 });
-
-  const { data: o } = await admin
-    .from("auto_orders").select("*").eq("token", token).maybeSingle();
-  if (!o) return new Response("Lien invalide", { status: 404 });
-  if (!o.token_expires || Date.now() > new Date(o.token_expires).getTime()) {
-    return new Response("Lien expiré", { status: 410 });
-  }
-  if (o.uses >= MAX_DOWNLOADS) {
-    return new Response("Limite de téléchargements atteinte", { status: 410 });
-  }
-
-  // On compte le téléchargement (échoue si quelqu'un d'autre vient de le faire en même temps)
-  const { data: upd } = await admin
-    .from("auto_orders").update({ uses: o.uses + 1 })
-    .eq("token", token).eq("uses", o.uses).select("uses");
-  if (!upd || !upd.length) return new Response("Réessaie dans un instant", { status: 409 });
-
-  const filename = `${String(o.title || o.beat_id).replace(/[^A-Za-z0-9]+/g, "-")}.zip`;
-  const { data: signed, error } = await admin.storage
-    .from("beats")
-    .createSignedUrl(`${o.beat_id}.zip`, 120, { download: filename });
-  if (error || !signed?.signedUrl) return new Response("Fichier introuvable", { status: 404 });
-
-  return new Response(null, {
-    status: 302,
-    headers: { Location: signed.signedUrl, "Cache-Control": "no-store" },
+function stepForm(m){
+  const b=ord.beat,n=NUMS[m];
+  show('<button class="back" id="bk">← '+t('Back','Retour')+'</button>'
+   +'<h3 class="mt">'+t('Pay with','Payer avec')+' '+n.name+'</h3>'
+   +'<ol class="steps">'
+   +'<li>'+t('Send','Envoie')+' <b>'+htg(b.price)+' HTG</b> '+t('to this '+n.name+' number:','à ce numéro '+n.name+' :')+' <b>'+n.label+'</b><br><button class="btn gold small copy" id="cpy" type="button">'+t('Copy number','Copier le numéro')+'</button></li>'
+   +'<li>'+t('You will receive an SMS with a transaction number.','Tu recevras un SMS avec un numéro de transaction.')+'</li>'
+   +'<li>'+t('Fill in the form below and submit.','Remplis le formulaire ci-dessous et envoie-le.')+'</li></ol>'
+   +'<p class="muted" style="font-size:12px">'+esc(b.title)+' = $'+Number(b.price).toFixed(2)+' · 1 USD = '+RATE+' HTG</p>'
+   +'<form id="orderForm">'
+   +'<label>'+t('Full name','Nom complet')+'</label><input id="o_name" required maxlength="80" autocomplete="name">'
+   +'<label>'+t('Email (your license will be sent here)','Email (ta licence sera envoyée ici)')+'</label><input id="o_email" type="email" required maxlength="120" autocomplete="email">'
+   +'<label>'+t('Transaction number (from the SMS)','Numéro de transaction (reçu par SMS)')+'</label><input id="o_ref" required minlength="4" maxlength="60">'
+   +'<button class="btn gold" id="o_btn" type="submit">'+t('I have paid — submit my order','J\'ai payé — envoyer ma commande')+'</button></form>'
+   +'<p class="muted" id="o_msg" style="font-size:13px"></p>');
+  document.getElementById('bk').onclick=stepMethod;
+  document.getElementById('cpy').onclick=async()=>{
+    const c=document.getElementById('cpy');
+    try{await navigator.clipboard.writeText(n.copy);c.textContent=current==='fr'?'Copié ✓':'Copied ✓'}
+    catch(e){c.textContent=n.copy}
+  };
+  document.getElementById('orderForm').addEventListener('submit',async ev=>{
+    ev.preventDefault();
+    const btn=document.getElementById('o_btn'),msg=document.getElementById('o_msg');
+    btn.disabled=true;msg.textContent=current==='fr'?'Envoi en cours...':'Sending...';
+    const row={
+      customer_name:document.getElementById('o_name').value.trim(),
+      customer_email:document.getElementById('o_email').value.trim(),
+      beat_id:b.id,
+      payment_method:m,
+      transaction_reference:document.getElementById('o_ref').value.trim(),
+      status:'pending'
+    };
+    try{
+      const {error}=await sbClient.from('orders').insert(row);
+      if(error){msg.textContent=(current==='fr'?'Erreur : ':'Error: ')+error.message;btn.disabled=false;return}
+      stepDone();
+    }catch(err){
+      msg.textContent=(current==='fr'?'Erreur : ':'Error: ')+err.message;btn.disabled=false;
+    }
   });
 }
+
+function stepDone(){
+  const b=ord.beat;
+  const wa='https://wa.me/50940999707?text='+encodeURIComponent('Hello FLANKY BEAT! I just paid for: '+b.title);
+  show('<h3 class="mt">'+t('Order received ✓','Commande reçue ✓')+'</h3>'
+   +'<p class="muted">'+t(`Thank you! I will check your payment. As soon as it is confirmed, your license and files will be sent to your email (check your spam folder too).`,`Merci ! Je vais vérifier ton paiement. Dès qu'il est confirmé, ta licence et tes fichiers seront envoyés à ton email (regarde aussi dans les spams).`)+'</p>'
+   +'<a class="btn gold" href="'+wa+'" target="_blank" rel="noopener" style="display:block;text-align:center">'+t('Questions? WhatsApp','Une question ? WhatsApp')+'</a>'
+   +'<button class="btn outline" id="mDone" style="margin-left:0">'+t('Close','Fermer')+'</button>');
+  document.getElementById('mDone').onclick=closeOrder;
+}
+
+loadPublicBeats();
+</script>
+<script src="auto-pay.js"></script></body></html>
