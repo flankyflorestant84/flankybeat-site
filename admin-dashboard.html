@@ -177,7 +177,7 @@ async function loadBeats(){
   document.getElementById("beats").textContent = beats.filter(b => b.is_active).length;
   document.getElementById("beatList").innerHTML = beats.map(b => `
 <tr>
-<td>${b.cover_url ? '<img class="thumb" alt="" src="' + escapeHTML(b.cover_url) + '">' : ""}${escapeHTML(b.title || "")}${b.audio_url ? '<audio controls preload="none" src="' + escapeHTML(b.audio_url) + '"></audio>' : ""}</td>
+<td>${b.cover_url ? '<img class="thumb" alt="" src="' + escapeHTML(b.cover_url) + '">' : ""}${escapeHTML(b.title || "")}${b.audio_url ? '<audio controls controlsList="nodownload" preload="none" src="' + escapeHTML(b.audio_url) + '"></audio>' : ""}</td>
 <td>${escapeHTML(b.genre || "-")}</td>
 <td>${escapeHTML(b.bpm ?? "-")}</td>
 <td>$${Number(b.price || 0).toFixed(2)}</td>
