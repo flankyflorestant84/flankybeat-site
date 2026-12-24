@@ -304,10 +304,8 @@ document.getElementById("beatForm").addEventListener("submit", async (e) => {
       showBeat("Erreur audio : " + audioError.message);
       return;
     }
-    audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
-      }
-    audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
-  }
+        audioUrl = db.storage.from("beat-previews").getPublicUrl(apath).data.publicUrl;
+          }
 
   const row = {
     title,
