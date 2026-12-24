@@ -30,7 +30,7 @@
     ord.license = 'basic';
     show('<h3 class="mt">' + esc(base.title) + '</h3>'
       + '<p class="muted">' + t('Choose your license.', 'Choisis ta licence.') + '</p>'
-      + licBlock('free', 'Approved non-commercial/demo use with producer credit.', 'Usage démo/non commercial autorisé avec crédit au producteur.', base)
+      + (base.allow_free ? licBlock('free', 'Approved non-commercial/demo use with producer credit.', 'Usage démo/non commercial autorisé avec crédit au producteur.', base) : '')
       + licBlock('basic', 'Limited commercial use under written terms.', 'Usage commercial limité selon les conditions écrites.', base)
       + licBlock('premium', 'Expanded commercial usage rights.', "Droits d'utilisation commerciale élargis.", base)
       + licBlock('exclusive', 'Exclusive agreement, subject to availability and contract.', 'Accord exclusif, selon disponibilité et contrat.', base));
