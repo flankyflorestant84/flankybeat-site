@@ -317,7 +317,8 @@ document.getElementById("beatForm").addEventListener("submit", async (e) => {
     price: Number(document.getElementById("b_price").value),
     cover_url: coverUrl,
     audio_url: audioUrl,
-    is_active: true
+    is_active: true,
+    allow_free: document.getElementById("b_free").checked
   };
   const {error} = await db.from("beats").insert(row);
   if(error){
