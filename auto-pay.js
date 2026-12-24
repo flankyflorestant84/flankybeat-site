@@ -1,7 +1,7 @@
 /* Paiement automatique + choix de licence : remplace la fenêtre "Acheter". */
 (function () {
   const API = 'https://dtnqpcyjhpruizcgplqt.supabase.co/functions/v1/api';
-  const MULT = { basic: 1, premium: 3, exclusive: 5 };
+  const MULT = { basic: 1, premium: 2, exclusive: 4 };
   const NAME = { free: 'Free', basic: 'Basic', premium: 'Premium', exclusive: 'Exclusive' };
 
   /* Ouverture de la fenêtre : on commence par le choix de la licence */
